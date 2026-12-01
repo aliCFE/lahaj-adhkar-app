@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../data/mutoon_repository.dart';
 import '../models/mutoon.dart';
 import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/dark_mode_toggle.dart';
 import '../widgets/highlightable_text.dart';
 import 'mutoon_pdf_screen.dart';
@@ -139,7 +140,8 @@ class _MutoonBlockView extends StatelessWidget {
             style: GoogleFonts.amiri(
               fontSize: 14 * scale,
               height: 1.6,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontStyle: FontStyle.italic,
+              color: kFootnoteColor(context),
             ),
           ),
         );

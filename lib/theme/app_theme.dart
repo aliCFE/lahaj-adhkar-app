@@ -22,6 +22,26 @@ const List<Color> kHighlightColors = [
 const double kHighlightTextAlphaLight = 0.55;
 const double kHighlightTextAlphaDark = 0.38;
 
+/// Semantic text colors for the متون reader, so a page of plain body text
+/// isn't monotone: honorific phrases (صلى الله عليه وسلم، رضي الله عنه...),
+/// quoted hadith/matn text (داخل «»), and footnote/explanation text each
+/// get their own hue, distinct from the primary accent used for headings
+/// and defined terms.
+Color kHonorificColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFE0B868)
+        : const Color(0xFFAD7F23);
+
+Color kQuoteColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF8FC1E8)
+        : const Color(0xFF3E6B99);
+
+Color kFootnoteColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFCBAE8B)
+        : const Color(0xFF8A6D4B);
+
 class AppTheme {
   static TextStyle arabicDhikrStyle(BuildContext context, {double scale = 1.0}) {
     return GoogleFonts.amiri(

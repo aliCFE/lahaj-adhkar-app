@@ -4,24 +4,70 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
+enum SpanKind { bold, honorific, quote }
+
+/// Arabic diacritics (tashkeel) that may appear between the letters of a
+/// phrase in the source text; a tolerant match allows any number of these
+/// between every letter so e.g. "صلى الله عليه وسلم" still matches whether
+/// or not it carries full tashkeel.
+String _tashkeelTolerant(String phrase) {
+  const diacritics = r'[ً-ٰٟ]*';
+  return phrase.split('').map(RegExp.escape).join(diacritics);
+}
+
+final RegExp _honorificPattern = RegExp(
+  [
+    'صلى${_tashkeelTolerant(' الله عليه وسلم')}',
+    'صلى${_tashkeelTolerant(' الله عليه وآله وسلم')}',
+    'ﷺ', // ﷺ ligature
+    'رضي${_tashkeelTolerant(' الله عنه')}',
+    'رضي${_tashkeelTolerant(' الله عنها')}',
+    'رضي${_tashkeelTolerant(' الله عنهما')}',
+    'رضي${_tashkeelTolerant(' الله عنهم')}',
+    'رحمه${_tashkeelTolerant(' الله')}',
+    'رحمها${_tashkeelTolerant(' الله')}',
+    'رحمهم${_tashkeelTolerant(' الله')}',
+    'سبحانه${_tashkeelTolerant(' وتعالى')}',
+    _tashkeelTolerant('عز وجل'),
+    _tashkeelTolerant('جل جلاله'),
+    'عليه${_tashkeelTolerant(' السلام')}',
+    'عليها${_tashkeelTolerant(' السلام')}',
+    'عليهما${_tashkeelTolerant(' السلام')}',
+    'عليهم${_tashkeelTolerant(' السلام')}',
+  ].join('|'),
+);
+
+final RegExp _quotePattern = RegExp('«[^»]+»');
+
 /// Strips `**bold**` markers out of [raw] and returns the plain display
-/// text alongside the bold sub-ranges (in display-text coordinates), so the
-/// rest of the pipeline (selection offsets, saved highlights) always works
-/// against the text the user actually sees.
-(String, List<(int, int)>) parseInlineBold(String raw) {
+/// text alongside categorized sub-ranges (in display-text coordinates) for
+/// bold spans, honorific phrases (صلى الله عليه وسلم، رضي الله عنه...), and
+/// quoted hadith/matn text (داخل «»), so the rest of the pipeline (selection
+/// offsets, saved highlights) always works against the text the user
+/// actually sees.
+(String, List<(int, int, SpanKind)>) parseInlineSpans(String raw) {
   final pattern = RegExp(r'\*\*(.+?)\*\*');
   final buffer = StringBuffer();
-  final bold = <(int, int)>[];
+  final spans = <(int, int, SpanKind)>[];
   var last = 0;
   for (final m in pattern.allMatches(raw)) {
     buffer.write(raw.substring(last, m.start));
     final start = buffer.length;
     buffer.write(m.group(1));
-    bold.add((start, buffer.length));
+    spans.add((start, buffer.length, SpanKind.bold));
     last = m.end;
   }
   buffer.write(raw.substring(last));
-  return (buffer.toString(), bold);
+  final display = buffer.toString();
+
+  for (final m in _quotePattern.allMatches(display)) {
+    spans.add((m.start, m.end, SpanKind.quote));
+  }
+  for (final m in _honorificPattern.allMatches(display)) {
+    spans.add((m.start, m.end, SpanKind.honorific));
+  }
+
+  return (display, spans);
 }
 
 /// A selectable block of mutoon text that supports free-form, persisted,
@@ -52,14 +98,17 @@ class _HighlightableTextState extends State<HighlightableText> {
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
     final highlights = appState.highlightsFor(widget.blockKey);
-    final (display, boldRanges) = parseInlineBold(widget.text);
+    final (display, inlineSpans) = parseInlineSpans(widget.text);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final alpha = isDark ? kHighlightTextAlphaDark : kHighlightTextAlphaLight;
+    final honorificColor = kHonorificColor(context);
+    final quoteColor = kQuoteColor(context);
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     final boundaries = <int>{0, display.length};
-    for (final b in boldRanges) {
-      boundaries.add(b.$1);
-      boundaries.add(b.$2);
+    for (final s in inlineSpans) {
+      boundaries.add(s.$1);
+      boundaries.add(s.$2);
     }
     for (final h in highlights) {
       boundaries.add(h.start.clamp(0, display.length));
@@ -72,7 +121,21 @@ class _HighlightableTextState extends State<HighlightableText> {
       final start = points[i];
       final end = points[i + 1];
       if (start >= end) continue;
-      final isBold = boldRanges.any((b) => b.$1 <= start && b.$2 >= end);
+      final kinds = inlineSpans
+          .where((s) => s.$1 <= start && s.$2 >= end)
+          .map((s) => s.$3)
+          .toSet();
+      final isBold = kinds.contains(SpanKind.bold);
+      // Priority when spans overlap (e.g. a صلى الله عليه وسلم inside a
+      // quoted hadith): honorific > quote > bold's own accent color.
+      Color? color;
+      if (kinds.contains(SpanKind.honorific)) {
+        color = honorificColor;
+      } else if (kinds.contains(SpanKind.quote)) {
+        color = quoteColor;
+      } else if (isBold) {
+        color = primaryColor;
+      }
       Color? bg;
       for (final h in highlights) {
         if (h.start <= start && h.end >= end) {
@@ -85,9 +148,7 @@ class _HighlightableTextState extends State<HighlightableText> {
           text: display.substring(start, end),
           style: widget.style.copyWith(
             fontWeight: isBold ? FontWeight.bold : widget.style.fontWeight,
-            color: isBold
-                ? Theme.of(context).colorScheme.primary
-                : widget.style.color,
+            color: color ?? widget.style.color,
             backgroundColor: bg,
           ),
         ),
