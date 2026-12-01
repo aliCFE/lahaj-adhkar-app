@@ -9,6 +9,7 @@ import 'divine_names_screen.dart';
 import 'group_screen.dart';
 import 'hajj_umrah_home_screen.dart';
 import 'lesson_list_screen.dart';
+import 'mutoon_levels_screen.dart';
 import 'quran_index_screen.dart';
 import 'reader_screen.dart';
 import 'settings_screen.dart';
@@ -235,6 +236,19 @@ class HomeScreen extends StatelessWidget {
                           MaterialPageRoute(
                             builder: (_) =>
                                 LessonListScreen(section: fiqhSection),
+                          ),
+                        ),
+                      ),
+                      _BigSectionCard(
+                        icon: Icons.school_rounded,
+                        title: 'متون طالب العلم',
+                        subtitle: 'المتون الستة بالترتيب، نصًّا منسَّقًا أو PDF',
+                        background: const Color(0xFF1E2A33),
+                        foreground: const Color(0xFF8FC1B8),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const MutoonLevelsScreen(),
                           ),
                         ),
                       ),

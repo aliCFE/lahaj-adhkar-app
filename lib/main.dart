@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +12,10 @@ import 'theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // On the web, Flutter defers to the browser's own (invisible-to-us)
+  // right-click menu unless this is called — without it, our custom
+  // highlight-color toolbar (contextMenuBuilder) never appears on web.
+  if (kIsWeb) BrowserContextMenu.disableContextMenu();
   final appState = await AppState.create();
   runApp(ChangeNotifierProvider.value(value: appState, child: const LahajApp()));
 }

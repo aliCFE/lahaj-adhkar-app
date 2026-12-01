@@ -25,7 +25,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
     super.initState();
     if (widget.items.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        context.read<AppState>().markRecent(widget.items.first.id);
+        final appState = context.read<AppState>();
+        // Start every visit to this screen from a clean counter, whether
+        // the user came back via the home menu or by leaving and
+        // re-entering this same reading screen.
+        for (final item in widget.items) {
+          appState.resetProgress(item.id);
+        }
+        appState.markRecent(widget.items.first.id);
       });
     }
   }

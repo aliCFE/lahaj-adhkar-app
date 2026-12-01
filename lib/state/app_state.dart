@@ -1,7 +1,22 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/dhikr_item.dart';
+
+/// One highlighted character range `[start, end)` within a single mutoon
+/// text block, painted in `kHighlightColors[colorIndex]`.
+class TextHighlight {
+  final int start;
+  final int end;
+  final int colorIndex;
+  const TextHighlight(this.start, this.end, this.colorIndex);
+
+  Map<String, dynamic> toJson() => {'s': start, 'e': end, 'c': colorIndex};
+  static TextHighlight fromJson(Map<String, dynamic> json) =>
+      TextHighlight(json['s'] as int, json['e'] as int, json['c'] as int);
+}
 
 /// Holds favorites, per-item repetition progress, recently-read ids and
 /// simple personalization settings. Everything is local to the device —
@@ -18,6 +33,7 @@ class AppState extends ChangeNotifier {
   static const _kDarkMode = 'dark_mode';
   static const _kQuranLastPage = 'quran_last_page';
   static const _kQuranBookmarks = 'quran_bookmarks';
+  static const _kMutoonHighlights = 'mutoon_text_highlights';
 
   Set<String> _favorites = {};
   List<String> _recent = [];
@@ -27,6 +43,7 @@ class AppState extends ChangeNotifier {
   bool _darkMode = true;
   int? _quranLastPage;
   Set<int> _quranBookmarks = {};
+  final Map<String, List<TextHighlight>> _mutoonHighlights = {};
 
   Set<String> get favorites => _favorites;
   List<String> get recent => _recent;
@@ -47,6 +64,15 @@ class AppState extends ChangeNotifier {
     state._quranLastPage = prefs.getInt(_kQuranLastPage);
     state._quranBookmarks =
         (prefs.getStringList(_kQuranBookmarks) ?? []).map(int.parse).toSet();
+    final rawHighlights = prefs.getString(_kMutoonHighlights);
+    if (rawHighlights != null) {
+      final decoded = jsonDecode(rawHighlights) as Map<String, dynamic>;
+      for (final entry in decoded.entries) {
+        state._mutoonHighlights[entry.key] = (entry.value as List<dynamic>)
+            .map((e) => TextHighlight.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+    }
     return state;
   }
 
@@ -125,5 +151,48 @@ class AppState extends ChangeNotifier {
     }
     _prefs.setStringList(_kQuranBookmarks, _quranBookmarks.map((e) => e.toString()).toList());
     notifyListeners();
+  }
+
+  List<TextHighlight> highlightsFor(String blockKey) =>
+      List.unmodifiable(_mutoonHighlights[blockKey] ?? const []);
+
+  /// Paints `[start, end)` in `kHighlightColors[colorIndex]`, trimming away
+  /// any part of an existing highlight it overlaps so ranges never overlap.
+  void addTextHighlight(String blockKey, int start, int end, int colorIndex) {
+    final trimmed = _trimOverlaps(_mutoonHighlights[blockKey] ?? [], start, end);
+    trimmed.add(TextHighlight(start, end, colorIndex));
+    _mutoonHighlights[blockKey] = trimmed;
+    _saveMutoonHighlights();
+    notifyListeners();
+  }
+
+  /// Removes whatever highlighted ranges overlap `[start, end)` (trimming
+  /// their non-overlapping remainder instead of dropping them outright).
+  void removeTextHighlight(String blockKey, int start, int end) {
+    final existing = _mutoonHighlights[blockKey];
+    if (existing == null || existing.isEmpty) return;
+    _mutoonHighlights[blockKey] = _trimOverlaps(existing, start, end);
+    _saveMutoonHighlights();
+    notifyListeners();
+  }
+
+  List<TextHighlight> _trimOverlaps(List<TextHighlight> ranges, int start, int end) {
+    final result = <TextHighlight>[];
+    for (final r in ranges) {
+      if (r.end <= start || r.start >= end) {
+        result.add(r);
+        continue;
+      }
+      if (r.start < start) result.add(TextHighlight(r.start, start, r.colorIndex));
+      if (r.end > end) result.add(TextHighlight(end, r.end, r.colorIndex));
+    }
+    return result;
+  }
+
+  void _saveMutoonHighlights() {
+    final encoded = jsonEncode(_mutoonHighlights.map(
+      (key, value) => MapEntry(key, value.map((h) => h.toJson()).toList()),
+    ));
+    _prefs.setString(_kMutoonHighlights, encoded);
   }
 }
