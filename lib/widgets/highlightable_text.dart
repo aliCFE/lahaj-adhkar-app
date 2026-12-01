@@ -1,10 +1,12 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
-enum SpanKind { bold, honorific, quote }
+enum SpanKind { bold, honorific, quote, link }
 
 /// Arabic diacritics (tashkeel) that may appear between the letters of a
 /// phrase in the source text; a tolerant match allows any number of these
@@ -39,6 +41,20 @@ final RegExp _honorificPattern = RegExp(
 
 final RegExp _quotePattern = RegExp('«[^»]+»');
 
+/// Bare web links appearing in plain text (e.g. "www.mottoon.com"), with or
+/// without a scheme, so they can be rendered as tappable text instead of
+/// inert characters.
+final RegExp _urlPattern = RegExp(
+  r'(https?:\/\/)?(www\.)[a-zA-Z0-9\-]+(\.[a-zA-Z0-9\-]+)+(\/[^\s)»]*)?',
+);
+
+/// Opens [rawUrl] in an external browser, adding an `https://` scheme if the
+/// source text omitted one (e.g. "www.mottoon.com").
+Future<void> _openLink(String rawUrl) {
+  final withScheme = rawUrl.startsWith('http') ? rawUrl : 'https://$rawUrl';
+  return launchUrl(Uri.parse(withScheme), mode: LaunchMode.externalApplication);
+}
+
 /// Strips `**bold**` markers out of [raw] and returns the plain display
 /// text alongside categorized sub-ranges (in display-text coordinates) for
 /// bold spans, honorific phrases (صلى الله عليه وسلم، رضي الله عنه...), and
@@ -65,6 +81,9 @@ final RegExp _quotePattern = RegExp('«[^»]+»');
   }
   for (final m in _honorificPattern.allMatches(display)) {
     spans.add((m.start, m.end, SpanKind.honorific));
+  }
+  for (final m in _urlPattern.allMatches(display)) {
+    spans.add((m.start, m.end, SpanKind.link));
   }
 
   return (display, spans);
@@ -100,7 +119,34 @@ class _HighlightableTextState extends State<HighlightableText> {
   // several regexes per block on every unrelated AppState change (dark
   // mode, text-scale, a highlight in a *different* block, ...) was the
   // main cause of the reader feeling heavy.
-  late (String, List<(int, int, SpanKind)>) _parsed = parseInlineSpans(widget.text);
+  late (String, List<(int, int, SpanKind)>) _parsed;
+
+  // One recognizer per detected link span (keyed by its start offset), kept
+  // alive across rebuilds — SelectableText.rich needs the same recognizer
+  // instance passed to the same text range, and each one must be disposed
+  // explicitly since it isn't owned by any widget.
+  final Map<int, TapGestureRecognizer> _linkRecognizers = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _setParsed(parseInlineSpans(widget.text));
+  }
+
+  void _setParsed((String, List<(int, int, SpanKind)>) parsed) {
+    for (final r in _linkRecognizers.values) {
+      r.dispose();
+    }
+    _linkRecognizers.clear();
+    _parsed = parsed;
+    final (display, spans) = parsed;
+    for (final s in spans) {
+      if (s.$3 == SpanKind.link) {
+        final url = display.substring(s.$1, s.$2);
+        _linkRecognizers[s.$1] = TapGestureRecognizer()..onTap = () => _openLink(url);
+      }
+    }
+  }
 
   // The range the toolbar should act on. While the toolbar is open, a
   // stray re-selection of a single word can land on the live text — a
@@ -118,8 +164,16 @@ class _HighlightableTextState extends State<HighlightableText> {
   void didUpdateWidget(covariant HighlightableText oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.text != widget.text) {
-      _parsed = parseInlineSpans(widget.text);
+      _setParsed(parseInlineSpans(widget.text));
     }
+  }
+
+  @override
+  void dispose() {
+    for (final r in _linkRecognizers.values) {
+      r.dispose();
+    }
+    super.dispose();
   }
 
   @override
@@ -158,13 +212,16 @@ class _HighlightableTextState extends State<HighlightableText> {
           .map((s) => s.$3)
           .toSet();
       final isBold = kinds.contains(SpanKind.bold);
+      final isLink = kinds.contains(SpanKind.link);
       // Priority when spans overlap (e.g. a صلى الله عليه وسلم inside a
-      // quoted hadith): honorific > quote > bold's own accent color.
+      // quoted hadith): honorific > quote > link > bold's own accent color.
       Color? color;
       if (kinds.contains(SpanKind.honorific)) {
         color = honorificColor;
       } else if (kinds.contains(SpanKind.quote)) {
         color = quoteColor;
+      } else if (isLink) {
+        color = primaryColor;
       } else if (isBold) {
         color = primaryColor;
       }
@@ -175,14 +232,26 @@ class _HighlightableTextState extends State<HighlightableText> {
           break;
         }
       }
+      GestureRecognizer? recognizer;
+      if (isLink) {
+        for (final s in inlineSpans) {
+          if (s.$3 == SpanKind.link && s.$1 <= start && s.$2 >= end) {
+            recognizer = _linkRecognizers[s.$1];
+            break;
+          }
+        }
+      }
       spans.add(
         TextSpan(
           text: display.substring(start, end),
           style: widget.style.copyWith(
             fontWeight: isBold ? FontWeight.bold : widget.style.fontWeight,
             color: color ?? widget.style.color,
+            decoration: isLink ? TextDecoration.underline : null,
+            decorationColor: isLink ? primaryColor : null,
             backgroundColor: bg,
           ),
+          recognizer: recognizer,
         ),
       );
     }
