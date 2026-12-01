@@ -16,6 +16,16 @@ class TextHighlight {
   Map<String, dynamic> toJson() => {'s': start, 'e': end, 'c': colorIndex};
   static TextHighlight fromJson(Map<String, dynamic> json) =>
       TextHighlight(json['s'] as int, json['e'] as int, json['c'] as int);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextHighlight &&
+      start == other.start &&
+      end == other.end &&
+      colorIndex == other.colorIndex;
+
+  @override
+  int get hashCode => Object.hash(start, end, colorIndex);
 }
 
 /// Holds favorites, per-item repetition progress, recently-read ids and
@@ -153,15 +163,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Returns the SAME list instance across calls for a given blockKey until
+  // that block's highlights actually change — a watcher using
+  // context.select relies on this reference stability to skip rebuilding
+  // when some *other* block's highlights changed, instead of re-wrapping
+  // (and so always returning a "new" list) on every call.
   List<TextHighlight> highlightsFor(String blockKey) =>
-      List.unmodifiable(_mutoonHighlights[blockKey] ?? const []);
+      _mutoonHighlights[blockKey] ?? const [];
 
   /// Paints `[start, end)` in `kHighlightColors[colorIndex]`, trimming away
   /// any part of an existing highlight it overlaps so ranges never overlap.
   void addTextHighlight(String blockKey, int start, int end, int colorIndex) {
     final trimmed = _trimOverlaps(_mutoonHighlights[blockKey] ?? [], start, end);
     trimmed.add(TextHighlight(start, end, colorIndex));
-    _mutoonHighlights[blockKey] = trimmed;
+    _mutoonHighlights[blockKey] = List.unmodifiable(trimmed);
     _saveMutoonHighlights();
     notifyListeners();
   }
@@ -171,7 +186,7 @@ class AppState extends ChangeNotifier {
   void removeTextHighlight(String blockKey, int start, int end) {
     final existing = _mutoonHighlights[blockKey];
     if (existing == null || existing.isEmpty) return;
-    _mutoonHighlights[blockKey] = _trimOverlaps(existing, start, end);
+    _mutoonHighlights[blockKey] = List.unmodifiable(_trimOverlaps(existing, start, end));
     _saveMutoonHighlights();
     notifyListeners();
   }

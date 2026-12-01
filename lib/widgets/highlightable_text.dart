@@ -94,11 +94,31 @@ class HighlightableText extends StatefulWidget {
 }
 
 class _HighlightableTextState extends State<HighlightableText> {
+  // Parsing (regex over **bold**/honorific phrases/«quotes») is pure
+  // function of widget.text, so it's done once per block instead of on
+  // every rebuild — this list has hundreds of blocks, and re-running
+  // several regexes per block on every unrelated AppState change (dark
+  // mode, text-scale, a highlight in a *different* block, ...) was the
+  // main cause of the reader feeling heavy.
+  late (String, List<(int, int, SpanKind)>) _parsed = parseInlineSpans(widget.text);
+
+  @override
+  void didUpdateWidget(covariant HighlightableText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) {
+      _parsed = parseInlineSpans(widget.text);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
-    final highlights = appState.highlightsFor(widget.blockKey);
-    final (display, inlineSpans) = parseInlineSpans(widget.text);
+    // Selector (not watch) + TextHighlight's value equality means this
+    // widget only rebuilds when ITS OWN highlights actually change, not on
+    // every AppState notification elsewhere in the app.
+    final highlights = context.select<AppState, List<TextHighlight>>(
+      (a) => a.highlightsFor(widget.blockKey),
+    );
+    final (display, inlineSpans) = _parsed;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final alpha = isDark ? kHighlightTextAlphaDark : kHighlightTextAlphaLight;
     final honorificColor = kHonorificColor(context);

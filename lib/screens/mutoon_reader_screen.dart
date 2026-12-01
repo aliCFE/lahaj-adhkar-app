@@ -49,7 +49,7 @@ class _MutoonReaderScreenState extends State<MutoonReaderScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           final blocks = snapshot.data!;
-          final scale = context.watch<AppState>().textScale;
+          final scale = context.select<AppState, double>((a) => a.textScale);
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 820),
