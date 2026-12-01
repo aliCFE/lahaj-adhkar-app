@@ -102,6 +102,18 @@ class _HighlightableTextState extends State<HighlightableText> {
   // main cause of the reader feeling heavy.
   late (String, List<(int, int, SpanKind)>) _parsed = parseInlineSpans(widget.text);
 
+  // The range the toolbar should act on. While the toolbar is open, a
+  // stray re-selection of a single word can land on the live text — a
+  // mobile browser's "ghost click" synthesized after lifting the finger
+  // that ended the drag, or (reproduced directly in a desktop browser)
+  // right-clicking inside an existing selection re-triggering a
+  // select-word-at-point. Either shrinks editableTextState's *live*
+  // selection to one word after the user already dragged out a wider
+  // range, so contextMenuBuilder keeps the widest non-collapsed selection
+  // it has seen since the toolbar opened instead of trusting whatever is
+  // live at the moment a color gets tapped.
+  TextSelection? _toolbarSelection;
+
   @override
   void didUpdateWidget(covariant HighlightableText oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -180,12 +192,24 @@ class _HighlightableTextState extends State<HighlightableText> {
       textAlign: widget.textAlign,
       textDirection: TextDirection.rtl,
       contextMenuBuilder: (ctx, editableTextState) {
-        final selection = editableTextState.textEditingValue.selection;
-        if (selection.start < 0 || selection.isCollapsed) {
+        final liveSelection = editableTextState.textEditingValue.selection;
+        if (liveSelection.start < 0 || liveSelection.isCollapsed) {
+          // A genuinely collapsed/cleared selection means the toolbar is
+          // closed or about to be; drop whatever we'd frozen so the next
+          // open starts fresh instead of reusing a stale range.
+          _toolbarSelection = null;
           return AdaptiveTextSelectionToolbar.editableText(
             editableTextState: editableTextState,
           );
         }
+        final frozen = _toolbarSelection;
+        final selection =
+            (frozen != null &&
+                !frozen.isCollapsed &&
+                (frozen.end - frozen.start) >= (liveSelection.end - liveSelection.start))
+            ? frozen
+            : liveSelection;
+        _toolbarSelection = selection;
         return _HighlightToolbar(
           anchors: editableTextState.contextMenuAnchors,
           onPick: (colorIndex) {
@@ -195,6 +219,7 @@ class _HighlightableTextState extends State<HighlightableText> {
               selection.end,
               colorIndex,
             );
+            _toolbarSelection = null;
             editableTextState.hideToolbar();
           },
           onClear: () {
@@ -203,6 +228,7 @@ class _HighlightableTextState extends State<HighlightableText> {
               selection.start,
               selection.end,
             );
+            _toolbarSelection = null;
             editableTextState.hideToolbar();
           },
         );

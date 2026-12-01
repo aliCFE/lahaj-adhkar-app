@@ -192,6 +192,84 @@ void main() {
   );
 
   testWidgets(
+    'a stray tap re-selecting a single word while the toolbar is open does not corrupt the pick',
+    (tester) async {
+      final appState = await pumpReader(tester, inList: false);
+      final renderEditable = tester
+          .state<EditableTextState>(targetEditable())
+          .renderEditable;
+
+      final startOffset = renderEditable
+          .getLocalRectForCaret(const TextPosition(offset: selStart))
+          .center;
+      final endOffset = renderEditable
+          .getLocalRectForCaret(const TextPosition(offset: selEnd))
+          .center;
+      final midOffset = renderEditable
+          .getLocalRectForCaret(TextPosition(offset: (selStart + selEnd) ~/ 2))
+          .center;
+      final topLeft = renderEditable.localToGlobal(Offset.zero);
+      final startGlobal = topLeft + startOffset + const Offset(0, 10);
+      final endGlobal = topLeft + endOffset + const Offset(0, 10);
+      final midGlobal = topLeft + midOffset + const Offset(0, 10);
+
+      final gesture = await tester.startGesture(startGlobal);
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveTo(endGlobal);
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      final editableState = tester.state<EditableTextState>(targetEditable());
+      editableState.showToolbar();
+      await tester.pumpAndSettle();
+
+      // Mimic a mobile browser's "ghost click" (a synthetic click fired a
+      // beat after the touch that ended the drag) or a desktop
+      // right-click's select-word-at-point quirk: something re-selects a
+      // single word on the raw text, inside the already-open toolbar's
+      // selection, *before* the user's real tap on a color swatch is
+      // processed.
+      renderEditable.selectWordsInRange(
+        from: midGlobal,
+        cause: SelectionChangedCause.tap,
+      );
+      await tester.pump();
+
+      final shrunk = editableState.textEditingValue.selection;
+      expect(
+        shrunk.end - shrunk.start,
+        lessThan(selEnd - selStart),
+        reason: 'the stray tap did not actually shrink the live selection in this run — test setup assumption failed',
+      );
+
+      editableState.showToolbar();
+      await tester.pumpAndSettle();
+
+      final swatch = find
+          .byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).shape == BoxShape.circle,
+          )
+          .first;
+      await tester.tap(swatch, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      final saved = appState.highlightsFor(blockKey);
+      expect(saved, isNotEmpty, reason: 'no highlight was saved at all');
+      final h = saved.first;
+      expect(
+        h.end - h.start,
+        greaterThanOrEqualTo(selEnd - selStart),
+        reason:
+            'highlight only covers "${text.substring(h.start, h.end)}" — the stray re-select corrupted the pick',
+      );
+    },
+  );
+
+  testWidgets(
     'drag-selecting multiple words inside a scrolling list of blocks still highlights the whole range',
     (tester) async {
       final appState = await pumpReader(tester, inList: true);
