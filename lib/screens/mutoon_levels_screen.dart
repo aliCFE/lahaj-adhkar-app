@@ -13,7 +13,7 @@ class MutoonLevelsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('متون طالب العلم'),
+        title: Text(kMutoonContentAvailable ? 'متون طالب العلم' : 'متون طالب العلم (قريبًا)'),
         actions: const [DarkModeToggle()],
       ),
       body: Center(
@@ -66,14 +66,22 @@ class _LevelCard extends StatelessWidget {
         title: Text(level.title, style: Theme.of(context).textTheme.titleMedium),
         subtitle: Text(level.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
         trailing: Icon(statusIcon, color: statusColor),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => level.hasText
-                ? MutoonReaderScreen(level: level)
-                : MutoonPdfScreen(level: level),
-          ),
-        ),
+        onTap: () {
+          if (!kMutoonContentAvailable) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('سيتوفر هذا القسم قريبًا بإذن الله')),
+            );
+            return;
+          }
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => level.hasText
+                  ? MutoonReaderScreen(level: level)
+                  : MutoonPdfScreen(level: level),
+            ),
+          );
+        },
       ),
     );
   }

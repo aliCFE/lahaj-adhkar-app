@@ -1,5 +1,14 @@
 import '../models/mutoon.dart';
 
+/// The متون content (PDFs + the transcribed text) is a verbatim copy of
+/// copyrighted material belonging to Sheikh Abdul-Muhsin Al-Qasim / حلقات
+/// القرآن الكريم والمتون العلمية بالمسجد النبوي (qm.edu.sa already ships
+/// its own official "متون طالب العلم" app). Until written permission to
+/// redistribute it is obtained, this stays false for any store build, so
+/// the feature shows as "قريبًا" and no copyrighted content ships. Flip
+/// this back to true once permission is confirmed.
+const bool kMutoonContentAvailable = false;
+
 /// The 6 مستوى levels of "متون طالب العلم", in the pedagogical reading
 /// order the user asked for (تمهيدي first, then الأول..الخامس) — not the
 /// file-list order the source PDFs happen to ship in.
