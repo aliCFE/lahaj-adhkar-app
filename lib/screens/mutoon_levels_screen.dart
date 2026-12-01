@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../data/mutoon_levels.dart';
 import '../models/mutoon.dart';
 import '../widgets/dark_mode_toggle.dart';
-import 'mutoon_pdf_screen.dart';
 import 'mutoon_reader_screen.dart';
 
 class MutoonLevelsScreen extends StatelessWidget {
@@ -13,7 +12,7 @@ class MutoonLevelsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(kMutoonContentAvailable ? 'متون طالب العلم' : 'متون طالب العلم (قريبًا)'),
+        title: const Text('متون طالب العلم'),
         actions: const [DarkModeToggle()],
       ),
       body: Center(
@@ -41,14 +40,14 @@ class _LevelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusIcon = level.hasText
-        ? (level.continuesAtPdfPage != null ? Icons.timelapse : Icons.check_circle)
-        : Icons.picture_as_pdf_outlined;
-    final statusColor = level.hasText
-        ? (level.continuesAtPdfPage != null
+    final statusIcon = !level.hasText
+        ? Icons.hourglass_empty
+        : (level.partialNote != null ? Icons.timelapse : Icons.check_circle);
+    final statusColor = !level.hasText
+        ? Theme.of(context).colorScheme.outline
+        : (level.partialNote != null
             ? Theme.of(context).colorScheme.tertiary
-            : Theme.of(context).colorScheme.primary)
-        : Theme.of(context).colorScheme.outline;
+            : Theme.of(context).colorScheme.primary);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -67,19 +66,15 @@ class _LevelCard extends StatelessWidget {
         subtitle: Text(level.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
         trailing: Icon(statusIcon, color: statusColor),
         onTap: () {
-          if (!kMutoonContentAvailable) {
+          if (!level.hasText) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('سيتوفر هذا القسم قريبًا بإذن الله')),
+              const SnackBar(content: Text('سيتوفر هذا المستوى قريبًا بإذن الله')),
             );
             return;
           }
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => level.hasText
-                  ? MutoonReaderScreen(level: level)
-                  : MutoonPdfScreen(level: level),
-            ),
+            MaterialPageRoute(builder: (_) => MutoonReaderScreen(level: level)),
           );
         },
       ),

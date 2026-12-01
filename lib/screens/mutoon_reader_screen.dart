@@ -8,7 +8,6 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dark_mode_toggle.dart';
 import '../widgets/highlightable_text.dart';
-import 'mutoon_pdf_screen.dart';
 
 class MutoonReaderScreen extends StatefulWidget {
   const MutoonReaderScreen({super.key, required this.level});
@@ -28,19 +27,7 @@ class _MutoonReaderScreenState extends State<MutoonReaderScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.level.title),
-        actions: [
-          const DarkModeToggle(),
-          IconButton(
-            tooltip: 'عرض PDF الأصلي',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => MutoonPdfScreen(level: widget.level),
-              ),
-            ),
-          ),
-        ],
+        actions: const [DarkModeToggle()],
       ),
       body: FutureBuilder<List<MutoonBlock>>(
         future: _future,
@@ -55,10 +42,10 @@ class _MutoonReaderScreenState extends State<MutoonReaderScreen> {
               constraints: const BoxConstraints(maxWidth: 820),
               child: ListView.builder(
                 padding: const EdgeInsets.all(20),
-                itemCount: blocks.length + (widget.level.continuesAtPdfPage != null ? 1 : 0),
+                itemCount: blocks.length + (widget.level.partialNote != null ? 1 : 0),
                 itemBuilder: (context, index) {
                   if (index == blocks.length) {
-                    return _ContinueOnPdfCard(level: widget.level);
+                    return _PartialNoteCard(note: widget.level.partialNote!);
                   }
                   return _MutoonBlockView(
                     block: blocks[index],
@@ -202,10 +189,10 @@ class _MutoonBlockView extends StatelessWidget {
   }
 }
 
-class _ContinueOnPdfCard extends StatelessWidget {
-  const _ContinueOnPdfCard({required this.level});
+class _PartialNoteCard extends StatelessWidget {
+  const _PartialNoteCard({required this.note});
 
-  final MutoonLevel level;
+  final String note;
 
   @override
   Widget build(BuildContext context) {
@@ -214,28 +201,10 @@ class _ContinueOnPdfCard extends StatelessWidget {
       color: Theme.of(context).colorScheme.secondaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Text(
-              'هذا ما تمَّ تنسيقه إلى الآن. باقي هذا المستوى غير منسَّق بعد.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: const Text('متابعة القراءة من ملف PDF'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => MutoonPdfScreen(
-                    level: level,
-                    initialPage: level.continuesAtPdfPage,
-                  ),
-                ),
-              ),
-            ),
-          ],
+        child: Text(
+          note,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
         ),
       ),
     );

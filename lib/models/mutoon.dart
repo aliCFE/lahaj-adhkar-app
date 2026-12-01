@@ -83,21 +83,19 @@ class MutoonLevel {
   final String id;
   final String title;
   final String subtitle;
-  final String pdfAsset;
   /// Asset path for the converted block JSON, or null if nothing has been
-  /// transcribed for this level yet (PDF-only).
+  /// transcribed for this level yet.
   final String? textAsset;
-  /// For a partially-transcribed level: the PDF page to jump to right after
-  /// the formatted text ends, and a short note shown there.
-  final int? continuesAtPdfPage;
+  /// For a partially-transcribed level: a short note shown after the
+  /// formatted text ends, saying the rest is still being prepared.
+  final String? partialNote;
 
   const MutoonLevel({
     required this.id,
     required this.title,
     required this.subtitle,
-    required this.pdfAsset,
     this.textAsset,
-    this.continuesAtPdfPage,
+    this.partialNote,
   });
 
   bool get hasText => textAsset != null;
