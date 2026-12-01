@@ -171,6 +171,51 @@ class AppState extends ChangeNotifier {
   List<TextHighlight> highlightsFor(String blockKey) =>
       _mutoonHighlights[blockKey] ?? const [];
 
+  // The live text selection a mutoon reader screen's persistent color bar
+  // should act on, reported by whichever HighlightableText block currently
+  // has a non-collapsed selection. A screen-level bar (rather than the
+  // platform text-selection toolbar) is the reliable way to offer a color
+  // picker on mobile web: on a real phone, selecting text there is native
+  // browser selection, so the browser shows its own floating menu (e.g. a
+  // "Translate" bubble) over the selection instead of our painted toolbar.
+  String? _activeHighlightBlockKey;
+  TextSelection? _activeHighlightSelection;
+
+  String? get activeHighlightBlockKey => _activeHighlightBlockKey;
+  TextSelection? get activeHighlightSelection => _activeHighlightSelection;
+
+  /// Called from a block's `onSelectionChanged`. Keeps the widest
+  /// non-collapsed selection seen for [blockKey] since the last clear, so a
+  /// stray later event that re-selects a single word (the same mobile
+  /// "ghost click"/desktop right-click quirk `_toolbarSelection` guards
+  /// against) can't quietly shrink what the user actually dragged out.
+  void reportSelectionChange(String blockKey, TextSelection selection) {
+    if (selection.isCollapsed) {
+      if (_activeHighlightBlockKey == blockKey) {
+        _activeHighlightBlockKey = null;
+        _activeHighlightSelection = null;
+        notifyListeners();
+      }
+      return;
+    }
+    final current = _activeHighlightSelection;
+    if (_activeHighlightBlockKey == blockKey &&
+        current != null &&
+        (current.end - current.start) >= (selection.end - selection.start)) {
+      return;
+    }
+    _activeHighlightBlockKey = blockKey;
+    _activeHighlightSelection = selection;
+    notifyListeners();
+  }
+
+  void clearActiveHighlightSelection() {
+    if (_activeHighlightBlockKey == null) return;
+    _activeHighlightBlockKey = null;
+    _activeHighlightSelection = null;
+    notifyListeners();
+  }
+
   /// Paints `[start, end)` in `kHighlightColors[colorIndex]`, trimming away
   /// any part of an existing highlight it overlaps so ranges never overlap.
   void addTextHighlight(String blockKey, int start, int end, int colorIndex) {

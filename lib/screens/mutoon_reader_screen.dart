@@ -23,12 +23,21 @@ class _MutoonReaderScreenState extends State<MutoonReaderScreen> {
       MutoonRepository.instance.loadBlocks(widget.level.textAsset!);
 
   @override
+  void dispose() {
+    // Leaving the reader shouldn't leave a stale selection that could pop
+    // the highlight bar back up on some unrelated screen.
+    context.read<AppState>().clearActiveHighlightSelection();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.level.title),
         actions: const [DarkModeToggle()],
       ),
+      bottomNavigationBar: const _HighlightBar(),
       body: FutureBuilder<List<MutoonBlock>>(
         future: _future,
         builder: (context, snapshot) {
@@ -57,6 +66,76 @@ class _MutoonReaderScreenState extends State<MutoonReaderScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// A persistent color bar docked at the bottom of the reader, shown only
+/// while some block reports a non-collapsed selection. This — not the
+/// platform text-selection toolbar — is the reliable way to offer a color
+/// picker: on a real phone, selecting text is native browser selection, so
+/// the browser shows its own floating menu (e.g. a "Translate" bubble) over
+/// the selection instead of anything Flutter paints there.
+class _HighlightBar extends StatelessWidget {
+  const _HighlightBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final blockKey = context.select<AppState, String?>((a) => a.activeHighlightBlockKey);
+    final selection = context.select<AppState, TextSelection?>((a) => a.activeHighlightSelection);
+    if (blockKey == null || selection == null) return const SizedBox.shrink();
+
+    return SafeArea(
+      top: false,
+      child: Material(
+        color: Theme.of(context).colorScheme.surface,
+        elevation: 8,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('تظليل:', style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(width: 12),
+              for (var i = 0; i < kHighlightColors.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: GestureDetector(
+                    onTap: () {
+                      final appState = context.read<AppState>();
+                      appState.addTextHighlight(blockKey, selection.start, selection.end, i);
+                      appState.clearActiveHighlightSelection();
+                    },
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: kHighlightColors[i],
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.black12),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'إزالة التظليل',
+                icon: const Icon(Icons.format_color_reset),
+                onPressed: () {
+                  final appState = context.read<AppState>();
+                  appState.removeTextHighlight(blockKey, selection.start, selection.end);
+                  appState.clearActiveHighlightSelection();
+                },
+              ),
+              IconButton(
+                tooltip: 'إلغاء',
+                icon: const Icon(Icons.close),
+                onPressed: () => context.read<AppState>().clearActiveHighlightSelection(),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

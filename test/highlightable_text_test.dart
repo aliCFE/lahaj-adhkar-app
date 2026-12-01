@@ -270,6 +270,70 @@ void main() {
   );
 
   testWidgets(
+    'AppState.reportSelectionChange tracks the full drag range and survives a stray single-word reselect '
+    '(the data path behind the persistent bottom highlight bar, used because mobile browsers show their own '
+    'selection toolbar instead of a Flutter-painted one)',
+    (tester) async {
+      final appState = await pumpReader(tester, inList: false);
+      final renderEditable = tester
+          .state<EditableTextState>(targetEditable())
+          .renderEditable;
+
+      final startOffset = renderEditable
+          .getLocalRectForCaret(const TextPosition(offset: selStart))
+          .center;
+      final endOffset = renderEditable
+          .getLocalRectForCaret(const TextPosition(offset: selEnd))
+          .center;
+      final midOffset = renderEditable
+          .getLocalRectForCaret(TextPosition(offset: (selStart + selEnd) ~/ 2))
+          .center;
+      final topLeft = renderEditable.localToGlobal(Offset.zero);
+      final startGlobal = topLeft + startOffset + const Offset(0, 10);
+      final endGlobal = topLeft + endOffset + const Offset(0, 10);
+      final midGlobal = topLeft + midOffset + const Offset(0, 10);
+
+      final gesture = await tester.startGesture(startGlobal);
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveTo(endGlobal);
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(appState.activeHighlightBlockKey, blockKey);
+      expect(appState.activeHighlightSelection, isNotNull);
+      final wide = appState.activeHighlightSelection!;
+      expect(wide.end - wide.start, greaterThan(5));
+
+      // Same stray re-select as the toolbar test, but this time check the
+      // AppState-tracked selection the bottom bar reads, not the raw live
+      // EditableText selection.
+      renderEditable.selectWordsInRange(from: midGlobal, cause: SelectionChangedCause.tap);
+      await tester.pump();
+
+      expect(
+        appState.activeHighlightSelection,
+        wide,
+        reason: 'the stray reselect corrupted the range the highlight bar would apply',
+      );
+
+      appState.addTextHighlight(
+        appState.activeHighlightBlockKey!,
+        appState.activeHighlightSelection!.start,
+        appState.activeHighlightSelection!.end,
+        0,
+      );
+      appState.clearActiveHighlightSelection();
+
+      final saved = appState.highlightsFor(blockKey);
+      expect(saved, hasLength(1));
+      expect(saved.first.start, wide.start);
+      expect(saved.first.end, wide.end);
+      expect(appState.activeHighlightBlockKey, isNull);
+    },
+  );
+
+  testWidgets(
     'drag-selecting multiple words inside a scrolling list of blocks still highlights the whole range',
     (tester) async {
       final appState = await pumpReader(tester, inList: true);

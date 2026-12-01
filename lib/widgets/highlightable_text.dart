@@ -191,6 +191,9 @@ class _HighlightableTextState extends State<HighlightableText> {
       TextSpan(children: spans),
       textAlign: widget.textAlign,
       textDirection: TextDirection.rtl,
+      onSelectionChanged: (selection, cause) {
+        context.read<AppState>().reportSelectionChange(widget.blockKey, selection);
+      },
       contextMenuBuilder: (ctx, editableTextState) {
         final liveSelection = editableTextState.textEditingValue.selection;
         if (liveSelection.start < 0 || liveSelection.isCollapsed) {
@@ -220,6 +223,7 @@ class _HighlightableTextState extends State<HighlightableText> {
               colorIndex,
             );
             _toolbarSelection = null;
+            context.read<AppState>().clearActiveHighlightSelection();
             editableTextState.hideToolbar();
           },
           onClear: () {
@@ -229,6 +233,7 @@ class _HighlightableTextState extends State<HighlightableText> {
               selection.end,
             );
             _toolbarSelection = null;
+            context.read<AppState>().clearActiveHighlightSelection();
             editableTextState.hideToolbar();
           },
         );
