@@ -25,9 +25,8 @@ const List<MutoonLevel> kMutoonLevels = [
   MutoonLevel(
     id: 'thani',
     title: 'المستوى الثاني',
-    subtitle: 'تحفة الأطفال، شروط الصلاة — منسَّق جزئيًا',
+    subtitle: 'تحفة الأطفال، شروط الصلاة، كتاب التوحيد — منسَّق بالكامل',
     textAsset: 'assets/mutoon/text/thani.json',
-    partialNote: 'هذا ما تمَّ تنسيقه من هذا المستوى إلى الآن، والباقي قيد الإعداد.',
   ),
   MutoonLevel(
     id: 'thalith',
